@@ -1,0 +1,37 @@
+{
+ "fingerprint": {
+  "files": {
+   "doc:agent_architecture.md": [
+    1491,
+    1798058752
+   ],
+   "doc:mindshuttle_device.md": [
+    2260,
+    1798058752
+   ],
+   "doc:safety_gate.md": [
+    1859,
+    1798058752
+   ],
+   "doc:ssvep_speller.md": [
+    2224,
+    1798058752
+   ]
+  },
+  "digest": "dfa98b2ae2dfb234de04acad02e6a5e5e5506f97c0f0c5ebfc5d1c78fa48e2b0",
+  "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "chunk": [
+   600,
+   100
+  ]
+ },
+ "report": {
+  "pdfs": 0,
+  "documents": 4,
+  "indexed_pdfs": 0,
+  "chunks": 20,
+  "no_text": [],
+  "failed": [],
+  "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+ }
+}

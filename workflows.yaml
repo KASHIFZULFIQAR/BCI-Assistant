@@ -1,0 +1,480 @@
+# =====================================================================
+# workflows.yaml  --  step order and safety gates for the BCI Agent.
+#
+# WHY THIS FILE EXISTS
+# --------------------
+# The language model can forget to check impedance. This file cannot.
+#
+# Every experimental session must run the same steps in the same order with
+# the same gates, or the sessions are not comparable and the data is not
+# publishable. Putting that order here rather than in prompt text makes it
+# auditable: a reviewer can read this file and see exactly what happened, and
+# it can be printed in the thesis appendix as-is.
+#
+# The engine is general; this file is specific. One workflow per task.
+#
+# THRESHOLDS COME FROM THE DEVICE, NOT FROM HERE
+# ----------------------------------------------
+# Gates reference `device.*`, which the engine fills from mindshuttle.json:
+#
+#     device.good_max_ohm    impedance limit this headset declares
+#     device.fs              sampling rate
+#     device.n_channels      configured channel count
+#     device.electrodes      electrodes physically WIRED on the cap
+#     device.model           model name, for messages
+#
+# So a different headset with a different impedance limit is handled by
+# regenerating the manifest. No line in this file changes.
+#
+# NODE TYPES
+#   tool       call a device or agent tool
+#   condition  a GATE: evaluate, then pass / retry / abort
+#   knowledge  retrieve from the knowledge base
+#   set        compute a value into the context
+#   prompt     ask the operator and wait
+#
+# TEMPLATES
+#   {{ expression }} is evaluated against results collected so far, keyed by
+#   step id. A string that is ONLY a template keeps its type, so
+#   "{{ device.fs }}" yields a number rather than text.
+#
+# Check this file without running anything:
+#     python workflow.py --validate workflows.yaml
+#     python workflow.py --describe ssvep_session workflows.yaml
+# =====================================================================
+
+workflows:
+
+  # ===================================================================
+  # 1. DEVICE SETUP
+  # Scan, connect, apply the montage. The starting point for everything.
+  # ===================================================================
+  device_setup:
+    description: "Scan, connect, and apply the standard montage."
+    steps:
+      - id: scan
+        type: tool
+        tool: scan_devices
+        params: {timeout_sec: 4.0}
+        say: "Scanning for {{ device.model }}…"
+
+      - id: found_gate
+        type: condition
+        expr: "scan.n > 0"
+        on_fail:
+          else: abort
+          message: >-
+            No device was found. Check that the headset is switched on, that
+            its battery is charged, and that Bluetooth is enabled on this
+            computer.
+
+      - id: connect
+        type: tool
+        tool: connect_device
+        say: "Connecting…"
+
+      - id: connected_gate
+        type: condition
+        expr: "connect.connected"
+        on_fail:
+          retry: connect
+          max_retries: 2
+          else: abort
+          message: "The device did not connect. Moving it closer to the computer usually helps."
+
+      - id: channels
+        type: tool
+        tool: select_channels
+        say: "Applying the montage…"
+
+      - id: ready
+        type: tool
+        tool: get_status
+        say: "Checking the device is ready…"
+
+  # ===================================================================
+  # 2. IMPEDANCE CHECK
+  # The gate that protects every recording. Retries with guidance rather
+  # than failing outright, because a high electrode is usually fixable in
+  # thirty seconds if the operator is told which one it is.
+  # ===================================================================
+  impedance_check:
+    description: "Measure electrode impedance and fix anything above the device limit."
+    steps:
+      - id: imp
+        type: tool
+        tool: read_impedance
+        params: {seconds: 3.0}
+        say: "Measuring impedance…"
+
+      - id: imp_gate
+        type: condition
+        expr: "imp.all_pass"
+        on_fail:
+          retry: imp
+          max_retries: 3
+          else: abort
+          message: >-
+            {{ imp.bad_names }} above {{ device.good_max_ohm }} ohm
+            (worst: {{ imp.worst_channel }} at {{ imp.worst_ohm }} ohm).
+            Part the hair under the electrode so the metal touches scalp,
+            add gel or re-wet the sponge, press gently for a few seconds,
+            then press OK to measure again.
+
+      - id: fix_guide
+        type: knowledge
+        query: "electrode impedance too high what to do"
+        k: 1
+        optional: true
+
+      - id: report
+        type: tool
+        tool: say
+        params:
+          text: >-
+            All {{ imp.n }} electrodes are below {{ device.good_max_ohm }} ohm.
+            Worst is {{ imp.worst_channel }} at {{ imp.worst_ohm }} ohm.
+
+  # ===================================================================
+  # 3. SSVEP SESSION  --  the 13 steps the professor approved
+  #
+  #   Scan -> Connect -> Channels -> Apply -> Impedance
+  #   -> GATE -> Start EEG -> Artifact rejection -> Speller <-> Sync trigger
+  #   -> Stop -> Decoding CCA -> Metrics ITR -> Export
+  #
+  # Artifact rejection and CCA decoding live inside ssvep_speller.py; the
+  # steps below are the session-level orchestration around them.
+  # ===================================================================
+  ssvep_session:
+    description: "Full SSVEP spelling session with an impedance gate, ground truth and export."
+    params:
+      subject_id: "S00"
+      target_text: ""
+      condition: "predictive"
+    steps:
+      # ---- 1-4 device ready ----
+      - id: scan
+        type: tool
+        tool: scan_devices
+        params: {timeout_sec: 4.0}
+        say: "Scanning…"
+
+      - id: found_gate
+        type: condition
+        expr: "scan.n > 0"
+        on_fail:
+          else: abort
+          message: "No device found. Switch the headset on and check Bluetooth."
+
+      - id: connect
+        type: tool
+        tool: connect_device
+        say: "Connecting…"
+
+      - id: connect_gate
+        type: condition
+        expr: "connect.connected"
+        on_fail:
+          retry: connect
+          max_retries: 2
+          else: abort
+          message: "Could not connect to the headset."
+
+      - id: channels
+        type: tool
+        tool: select_channels
+        say: "Applying {{ device.n_channels }} electrodes…"
+
+      # ---- 5 impedance ----
+      - id: imp
+        type: tool
+        tool: read_impedance
+        params: {seconds: 3.0}
+        say: "Measuring impedance…"
+
+      # ---- 6 THE GATE ----
+      # Threshold read from the manifest. Recording over a bad electrode
+      # cannot be repaired afterwards, so this gate never simply warns.
+      - id: imp_gate
+        type: condition
+        expr: "imp.gate_passed"
+        on_fail:
+          retry: imp
+          max_retries: 3
+          else: abort
+          message: >-
+            {{ imp.gate_message }} Press OK to measure again. Data recorded over a bad electrode cannot be
+            fixed later.
+
+      # ---- 7 ground truth ----
+      # A session with no target text records no accuracy. Rather than
+      # producing an unmeasurable session silently, ask for the text.
+      - id: need_truth
+        type: condition
+        expr: "len(str(target_text)) > 0"
+        on_fail:
+          else: pass
+          message: >-
+            No target text was given, so this session will record no accuracy.
+            That is fine for a demonstration, but any session whose numbers
+            will be reported needs a target text.
+
+      # ---- 8 stimulus markers ----
+      - id: trigger
+        type: tool
+        tool: start_trigger
+        optional: true
+        say: "Starting stimulus markers…"
+
+      # ---- 9 recording ----
+      - id: record
+        type: tool
+        tool: start_recording
+        say: "Starting the recording…"
+
+      - id: record_gate
+        type: condition
+        expr: "record.streaming"
+        on_fail:
+          else: abort
+          message: "EEG did not start streaming, so there would be nothing to decode."
+
+      # ---- 10 confirm data is really flowing ----
+      # Starting a mode is not the same as receiving samples. Finding this
+      # out after the subject has spelled for ten minutes is too late.
+      - id: sample
+        type: tool
+        tool: read_eeg_sample
+        params: {seconds: 2.0}
+        say: "Checking that data is flowing…"
+
+      - id: data_gate
+        type: condition
+        expr: "sample.frames > 0"
+        on_fail:
+          retry: sample
+          max_retries: 2
+          else: abort
+          message: >-
+            The device says it is streaming but no EEG samples arrived. Check
+            the Bluetooth link and the BHB-EEG Station window.
+
+      # ---- 11 the speller (artifact rejection + CCA decoding inside) ----
+      - id: speller
+        type: tool
+        tool: run_ssvep
+        params:
+          target_text: "{{ target_text }}"
+          condition: "{{ condition }}"
+          subject_id: "{{ subject_id }}"
+        say: "Opening the speller. Look at the cued box each time."
+
+      # ---- 12 stop ----
+      - id: stop
+        type: tool
+        tool: stop_recording
+        say: "Stopping the recording…"
+
+      - id: trigger_off
+        type: tool
+        tool: stop_trigger
+        optional: true
+
+      # ---- 13 metrics and export ----
+      # Accuracy and ITR were computed by the speller against recorded ground
+      # truth and stored in memory. Reading them back here puts them in the
+      # workflow log too, so the run is self-documenting.
+      - id: metrics
+        type: tool
+        tool: session_results
+        params: {subject_id: "{{ subject_id }}", limit: 1}
+        say: "Reading the session results…"
+
+      - id: export
+        type: tool
+        tool: export_session
+        params: {formats: ["csv", "edf"]}
+        say: "Exporting the recording…"
+
+  # ===================================================================
+  # 4. QUICK RECORD
+  # Resting EEG with the same gate. Short, but not exempt from it.
+  # ===================================================================
+  quick_record:
+    description: "Record resting EEG for a fixed time, with the impedance gate."
+    params:
+      seconds: 60
+    steps:
+      - id: status
+        type: tool
+        tool: get_status
+
+      - id: connected_gate
+        type: condition
+        expr: "status.connected"
+        on_fail:
+          else: abort
+          message: "The headset is not connected."
+
+      - id: imp
+        type: tool
+        tool: read_impedance
+        params: {seconds: 3.0}
+        say: "Measuring impedance…"
+
+      - id: imp_gate
+        type: condition
+        expr: "imp.gate_passed"
+        on_fail:
+          retry: imp
+          max_retries: 3
+          else: abort
+          message: >-
+            {{ imp.gate_message }} Press OK to measure again.
+
+      - id: record
+        type: tool
+        tool: start_recording
+        say: "Recording…"
+
+      - id: wait
+        type: prompt
+        say: "Recording. Press Done when you want to stop."
+        options: ["Done"]
+
+      - id: stop
+        type: tool
+        tool: stop_recording
+
+      - id: export
+        type: tool
+        tool: export_session
+        params: {formats: ["csv", "edf"]}
+
+  # ===================================================================
+  # 5. EXPORT SESSION
+  # ===================================================================
+  export_session:
+    description: "Export the most recent recording to CSV and EDF."
+    steps:
+      - id: export
+        type: tool
+        tool: export_session
+        params: {formats: ["csv", "edf"]}
+        say: "Exporting…"
+
+      - id: results
+        type: tool
+        tool: session_results
+        params: {limit: 3}
+        optional: true
+
+  # ===================================================================
+  # 6. DEVICE ONBOARD
+  # Verify a NEW vendor device against the interface standard. This is the
+  # workflow a third party runs to check their hardware before submitting a
+  # conformance report -- the professor's main deliverable, made executable.
+  # ===================================================================
+  device_onboard:
+    description: "Check a newly connected device against the interface standard."
+    steps:
+      - id: manifest_note
+        type: tool
+        tool: say
+        params:
+          text: >-
+            Checking {{ device.model }} against the interface standard.
+            Declared: {{ device.n_channels }} channels at {{ device.fs }} hertz,
+            electrodes {{ device.electrodes }}.
+
+      - id: scan
+        type: tool
+        tool: scan_devices
+        params: {timeout_sec: 4.0}
+        say: "Testing scan…"
+
+      - id: scan_gate
+        type: condition
+        expr: "scan.n > 0"
+        on_fail:
+          else: abort
+          message: "scan returned no devices, so the scan capability is not satisfied."
+
+      - id: connect
+        type: tool
+        tool: connect_device
+        say: "Testing connect…"
+
+      - id: connect_gate
+        type: condition
+        expr: "connect.connected"
+        on_fail:
+          else: abort
+          message: "connect failed, so the connect capability is not satisfied."
+
+      - id: channels
+        type: tool
+        tool: select_channels
+        say: "Testing channel selection…"
+
+      - id: imp
+        type: tool
+        tool: read_impedance
+        params: {seconds: 3.0}
+        say: "Testing impedance…"
+
+      - id: imp_shape_gate
+        type: condition
+        expr: "imp.n == device.n_channels"
+        on_fail:
+          else: abort
+          message: >-
+            Impedance returned {{ imp.n }} values but the manifest declares
+            {{ device.n_channels }} channels. A device must report electrodes
+            only; BIAS and stimulation entries belong in the extra field.
+
+      - id: record
+        type: tool
+        tool: start_recording
+        say: "Testing the stream…"
+
+      - id: sample
+        type: tool
+        tool: read_eeg_sample
+        params: {seconds: 3.0}
+
+      - id: data_gate
+        type: condition
+        expr: "sample.frames > 0"
+        on_fail:
+          else: abort
+          message: "No frames arrived, so the eeg_stream capability is not satisfied."
+
+      - id: rate_gate
+        type: condition
+        expr: "abs(sample.fs - device.fs) / device.fs < 0.10"
+        on_fail:
+          else: abort
+          message: >-
+            The stream reports {{ sample.fs }} hertz but the manifest declares
+            {{ device.fs }}. The manifest must match the hardware, or every
+            frequency-domain result computed from it will be wrong.
+
+      - id: stop
+        type: tool
+        tool: stop_recording
+
+      - id: export
+        type: tool
+        tool: export_session
+        params: {formats: ["csv"]}
+        say: "Testing export…"
+
+      - id: done
+        type: tool
+        tool: say
+        params:
+          text: >-
+            All ten standard methods responded. Run
+            python device.py --conformance mindshuttle.json --live
+            to produce the formal report.

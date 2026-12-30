@@ -1,0 +1,45 @@
+# Mindshuttle BCI Assistant -- Linux / aarch64 运行依赖
+#
+# 目标平台 : 野火 RK3588 (aarch64) + Debian/Ubuntu + 图形桌面
+# 开发基线 : Windows x64 / CPython 3.12.10（见 .venv/pyvenv.cfg）
+# 建议版本 : CPython 3.11 或 3.12
+#
+# 安装:
+#     pip install -r deploy/requirements-linux.txt
+#
+# 为什么不需要现场编译（已实测，2026-10）:
+#     用 `pip download --only-binary=:all:` 对 cp310 / cp311 / cp312 三个档位
+#     分别做**完整依赖解析**：全部 33 个包（含传递依赖）都能取到 aarch64 或
+#     纯 Python wheel，零编译、零报错。
+#
+#     传递依赖才是关键：jiter 与 pydantic-core 是 Rust 编译扩展，正因为它们
+#     有 aarch64 预编译轮子，板上才不需要安装 Rust 工具链。
+#
+# 唯一的硬约束:
+#     aarch64 wheel 按 CPython 小版本分档（cp310 / cp311 / cp312）。上面三档
+#     都已实测通过；若板上是 3.9 或 3.13，部分包可能没有轮子，需要换 Python。
+
+# ---- 必需：缺任何一个，程序起不来 ----
+customtkinter>=5.2,<7
+python-dotenv>=1.0,<2
+httpx>=0.27,<1
+openai>=1.30
+numpy>=1.26,<3
+PyYAML>=6.0,<7
+
+# ---- SSVEP ----
+scipy>=1.11,<2
+pygame>=2.5,<3
+
+# ---- 实时数据流 ----
+websockets>=12,<18
+
+# ---- 可选：有降级路径，按需安装 ----
+# websocket-client>=1.7     # CDP 调试通道；不装时程序自动改用 websockets
+# pyttsx3>=2.90             # 语音播报；还需要系统装 espeak-ng
+# pylsl>=1.16               # 仅当接入 L1 / LSL 设备时需要
+# bleak>=0.21               # 仅当智能体直连 BLE 设备时需要（Linux 走 BlueZ）
+
+# ---- 建议不要装 ----
+# chromadb    # 记忆库有 BM25 降级路径；chroma 会拖入一大票重依赖，
+#             # 在 RK3588 上体积与内存都不划算（memory.py 会优雅降级）

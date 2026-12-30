@@ -1,0 +1,15 @@
+{
+  "green_max": 5000,
+  "red_above": 20000,
+  "open_contact_above": 50000,
+  "max_red": 4,
+  "visual_electrodes": [
+    "PO7",
+    "PO3",
+    "PO4",
+    "PO8"
+  ],
+  "max_red_visual": 1,
+  "expected_electrodes": 8,
+  "unit_scale": 10
+}

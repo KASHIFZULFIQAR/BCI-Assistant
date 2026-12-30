@@ -1,0 +1,159 @@
+{
+  "standard_version": "0.1",
+  "device_id": "mindshuttle_v1",
+  "vendor": "BHB",
+  "model": "MindShuttle",
+  "conformance_level": "L2",
+  "generated_at": "2026-08-16T14:27:04",
+  "generated_from": "http://127.0.0.1:8001",
+  "transport": {
+    "type": "http+ws",
+    "base_url": "http://127.0.0.1:8001",
+    "ws_url": "ws://127.0.0.1:8001",
+    "eeg_ws_path": "/ws/eeg",
+    "impedance_ws_path": "/ws/impedance"
+  },
+  "signal": {
+    "sampling_rate_hz": 500.0,
+    "n_channels": 8,
+    "channel_names": [
+      "P7",
+      "P3",
+      "Pz",
+      "P4",
+      "P8",
+      "PO7",
+      "PO3",
+      "PO4"
+    ],
+    "available_electrodes": [
+      "Fp1",
+      "Fpz",
+      "Fp2",
+      "AF7",
+      "AF3",
+      "AF4",
+      "AF8",
+      "F7",
+      "F5",
+      "F3",
+      "F1",
+      "Fz",
+      "F2",
+      "F4",
+      "F6",
+      "F8",
+      "FT9",
+      "FT7",
+      "FC5",
+      "FC3",
+      "FC1",
+      "FCz",
+      "FC2",
+      "FC4",
+      "FC6",
+      "FT8",
+      "FT10",
+      "T7",
+      "C5",
+      "C3",
+      "C1",
+      "Cz",
+      "C2",
+      "C4",
+      "C6",
+      "T8",
+      "TP9",
+      "TP7",
+      "CP5",
+      "CP3",
+      "CP1",
+      "CPz",
+      "CP2",
+      "CP4",
+      "CP6",
+      "TP8",
+      "TP10",
+      "P7",
+      "P5",
+      "P3",
+      "P1",
+      "Pz",
+      "P2",
+      "P4",
+      "P6",
+      "P8",
+      "PO7",
+      "PO3",
+      "POz",
+      "PO4",
+      "PO8",
+      "O1",
+      "Oz",
+      "O2"
+    ],
+    "ref_channel_name": "PO8",
+    "physical_electrodes": [
+      "P7",
+      "P3",
+      "Pz",
+      "P4",
+      "P8",
+      "PO7",
+      "PO3",
+      "PO4",
+      "PO8"
+    ],
+    "ref_selectable_channels": [
+      "Fz",
+      "Cz",
+      "Pz",
+      "CPz"
+    ],
+    "supported_channel_modes": [
+      8,
+      16
+    ],
+    "selectable_channel_modes": [
+      8,
+      16
+    ],
+    "count_divisor": 120.0,
+    "physical_unit": "uV",
+    "data_orientation": "samples_by_channels",
+    "include_trigger_channel": true,
+    "trigger_label": "TRIG"
+  },
+  "preprocessing": {
+    "notch_applied": true,
+    "notch_freq_hz": 50.0,
+    "notch_quality_factor": 30.0,
+    "units_already_scaled": true,
+    "note": "BHB-EEG Station applies the notch filter and the count_divisor scaling before /ws/eeg. Do not apply them a second time."
+  },
+  "impedance": {
+    "enabled": true,
+    "n_channels": 8,
+    "extra_labels": [
+      "BIAS"
+    ],
+    "good_max_ohm": 5000,
+    "warn_max_ohm": 20000
+  },
+  "capabilities": [
+    "scan",
+    "connect",
+    "impedance",
+    "eeg_stream",
+    "record",
+    "export",
+    "trigger"
+  ],
+  "unsupported": [
+    "tdcs"
+  ],
+  "constraints": {
+    "channels_locked_while_streaming": true,
+    "channel_mode_switch_requires_disconnect": true
+  }
+}

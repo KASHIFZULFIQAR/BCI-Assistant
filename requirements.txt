@@ -1,0 +1,26 @@
+# BCI Assistant -- install with:  pip install -r requirements.txt
+customtkinter>=5.2,<7
+python-dotenv>=1.0,<2
+httpx>=0.27,<1
+openai>=1.30
+numpy>=1.26,<3
+PyYAML>=6.0,<7
+scipy>=1.11,<2
+pygame>=2.5,<3
+websockets>=12,<18
+# voice input (microphone)
+SpeechRecognition>=3.10
+PyAudio>=0.2.13
+vosk>=0.3.45
+langid>=1.1.6
+# voice output, Chinese + English
+edge-tts>=6.1
+pyttsx3>=2.90
+
+# optional: MCP server (mcp_server.py) and RAG over your PDFs (rag_engine.py)
+fastmcp>=2.0
+langchain-community>=0.3
+langchain-text-splitters>=0.3
+faiss-cpu>=1.8
+pypdf>=4.0
+fastembed>=0.3

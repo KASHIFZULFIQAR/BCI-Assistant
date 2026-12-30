@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Mindshuttle BCI Assistant
+Comment=BCI 智能体（野火 RK3588）-- 随桌面自动启动
+# 延迟 10 秒：等桌面/窗口管理器就绪，也等 BHB-EEG Station 先起来。
+# 若用户名不是 cat，把下面两处 /home/cat 换成真实路径。
+Exec=bash -c 'sleep 10; exec "/home/cat/Mindshuttle_bci_Asstent/deploy/run-agent.sh"'
+Path=/home/cat/Mindshuttle_bci_Asstent
+Terminal=false
+Icon=utilities-terminal
+Categories=Science;Education;
+X-GNOME-Autostart-enabled=true
